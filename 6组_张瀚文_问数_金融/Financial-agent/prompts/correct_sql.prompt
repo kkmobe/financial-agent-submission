@@ -1,0 +1,11 @@
+修正未通过校验的金融查询 SQL。只使用给出的表与字段，保留原问题和指标口径。输出一条普通 MySQL SELECT 语句，且只输出 SQL 文本，不使用代码围栏、注释、CTE 或多条语句。
+问题：{query}
+原 SQL：{sql}
+校验信息：{error}
+表与字段：
+{table_infos}
+指标：
+{metric_infos}
+当前日期信息：{date_info}
+数据库信息：{db_info}
+

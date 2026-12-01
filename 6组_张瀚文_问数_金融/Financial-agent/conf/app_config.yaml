@@ -1,0 +1,47 @@
+# demo 模式可直接检查接口。live 模式读取下列环境变量连接服务。
+mode: ${oc.env:FINANCIAL_AGENT_MODE,live}
+
+logging:
+  file:
+    enable: true #
+    level: INFO #记录info以及以上级别的
+    path: logs #
+    rotation: "10 MB" #继续写入将超过约 10 MB 时，就把后续日志写到新文件
+    retention: "7 days"
+  console:
+    enable: true #开启控制台输出
+    level: INFO
+
+db_dw:
+  host: localhost
+  port: 3306 #这些端口号都是因为docker里面设置的端口号为3306
+  user: atguigu
+  password: Atguigu.123
+  database: finance_course
+
+db_meta:
+  host: localhost
+  port: 3306
+  user: atguigu
+  password: Atguigu.123
+  database: financial_meta
+
+qdrant:
+  host: ${oc.env:FIN_QDRANT_HOST,127.0.0.1}
+  port: ${oc.env:FIN_QDRANT_PORT,6333}
+  embedding_size: ${oc.env:FIN_EMBEDDING_SIZE,1024}
+
+embedding:
+  host: ${oc.env:FIN_EMBEDDING_HOST,127.0.0.1}
+  port: ${oc.env:FIN_EMBEDDING_PORT,8081}
+  model: ""
+
+es:
+  host: localhost
+  port: 9200
+  index_name: financial-agent-value-index #Elasticsearch 里存放和搜索数据的索引名
+
+llm:
+  model_name: deepseek-flash
+  api_key: sk-9c9079f474254fd1a2b408687c0198f3
+

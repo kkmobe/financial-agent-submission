@@ -1,0 +1,284 @@
+# 金融业务演示元数据。sync: true 仅用于适合全文检索的分类字段。
+
+#meta.config会根据yaml文件生成MetaConfig对象，用来service.build(meta_config)
+tables:
+  - name: customer
+    role: dim
+    description: 客户主表，每行代表一位客户
+    columns:
+      - name: id
+        column_type: BIGINT
+        role: primary_key
+        description: 客户唯一 ID，用于统计客户总数
+        alias: ["客户ID", "客户编号"]
+        sync: false
+      - name: customer_type
+        column_type: VARCHAR(64)
+        role: dimension
+        description: 客户类型，例如个人客户和企业客户
+        alias: ["客户类型", "个人客户", "企业客户"]
+        sync: true
+
+      - name: opened_at
+        column_type: DATETIME
+        role: dimension
+        description: "客户办理开户注册的时间，用于按时间统计新增客户。"
+        alias: ["开户注册时间", "客户开户时间", "客户新增时间"]
+        sync: false
+
+  - name: account_transaction
+    role: fact
+    description: "账户交易流水表，每行代表一笔交易。"
+    columns:
+      - name: id
+        column_type: BIGINT
+        role: primary_key
+        description: "交易流水主键，每笔交易对应一条记录。"
+        alias: ["交易ID", "流水ID"]
+        sync: false
+      - name: transaction_at
+        column_type: DATETIME
+        role: dimension
+        description: "交易发生时间，统计指定日期或月份的交易时用此字段筛选。"
+        alias: ["交易时间", "交易日期", "发生时间"]
+        sync: false
+      - name: transaction_status
+        column_type: VARCHAR(64)
+        role: dimension
+        description: "交易流水的处理状态，用于按交易状态筛选。"
+        alias: ["交易状态", "流水状态"]
+        sync: true
+
+      - name: transaction_amount
+        column_type: "DECIMAL(18,2)"
+        role: measure
+        description: "单笔交易的金额，金额对应的币种由 currency_code 表示。"
+        alias: ["交易金额", "流水金额"]
+        sync: false
+
+      - name: currency_code
+        column_type: "VARCHAR(64)"
+        role: dimension
+        description: "交易金额对应的币种代码，可用于按币种筛选或分组。"
+        alias: ["币种", "交易币种", "货币代码"]
+        sync: true
+
+      - name: channel_id
+        column_type: BIGINT
+        role: foreign_key
+        description: "交易所属渠道的 ID，关联 dim_channel.id，可用于按渠道汇总交易笔数和金额。"
+        alias: ["渠道", "交易渠道", "渠道编号"]
+        sync: false
+
+      - name: customer_id
+        column_type: BIGINT
+        role: foreign_key
+        description: "交易所属客户 ID，关联 customer.id，用于去重统计发生过交易的客户。"
+        alias: ["交易客户ID", "交易客户编号"]
+        sync: false
+
+  - name: dim_channel
+    role: dim
+    description: "渠道维表，每行代表一个渠道。通过 id 与 account_transaction.channel_id 关联。"
+    columns:
+      - name: id
+        column_type: BIGINT
+        role: primary_key
+        description: "渠道主键，对应 account_transaction.channel_id。" #这里的id用来连接两张表
+        alias: ["渠道ID", "渠道编号"]
+        sync: false
+
+      - name: channel_name
+        column_type: VARCHAR
+        role: dimension
+        description: "渠道名称，用于展示按渠道统计或排名的结果。"
+        alias: ["渠道名称", "渠道名"]
+        sync: false
+
+  - name: bank_account
+    role: dim
+    description: "银行账户表，每行代表一个独立银行账户。"
+    columns:
+      - {name: id, column_type: BIGINT, role: primary_key, description: "银行账户主键。", alias: ["银行账户ID"], sync: false}
+      - {name: account_status, column_type: VARCHAR, role: dimension, description: "当前账户状态。normal 表示正常，closed 表示销户。", alias: ["账户状态", "正常账户"], sync: true}
+
+  - name: wealth_position
+    role: fact
+    description: "理财持仓表，记录持仓的当前状态和最近估值。"
+    columns:
+      - {name: id, column_type: BIGINT, role: primary_key, description: "理财持仓主键。", alias: ["理财持仓ID"], sync: false}
+      - {name: position_status, column_type: VARCHAR, role: dimension, description: "持仓状态。active 表示持有中，closed 表示已清仓。", alias: ["持仓状态", "持有中"], sync: true}
+      - {name: market_value_amount, column_type: DECIMAL, role: measure, description: "最近一次估值的持仓市值金额。", alias: ["持仓市值", "理财持仓金额"], sync: false}
+      - {name: currency_code, column_type: VARCHAR, role: dimension, description: "持仓币种代码，用于筛选或分组。", alias: ["币种", "持仓币种"], sync: true}
+
+  - name: loan_application
+    role: fact
+    description: "贷款申请表，每行代表一笔贷款申请。"
+    columns:
+      - {name: id, column_type: BIGINT, role: primary_key, description: "贷款申请主键。", alias: ["贷款申请ID"], sync: false}
+      - {name: submitted_at, column_type: DATETIME, role: dimension, description: "贷款申请实际提交时间。空值表示未提交。", alias: ["贷款申请提交时间", "申贷时间"], sync: false}
+
+  - name: loan_disbursement
+    role: fact
+    description: "放款流水表，同一合同可以有多条放款记录。"
+    columns:
+      - {name: id, column_type: BIGINT, role: primary_key, description: "放款记录主键。", alias: ["放款流水ID"], sync: false}
+      - {name: disbursed_at, column_type: DATETIME, role: dimension, description: "实际放款成功时间。", alias: ["放款成功时间", "放款时间"], sync: false}
+      - {name: disbursement_status, column_type: VARCHAR, role: dimension, description: "放款状态。success 表示成功，reversed 表示已冲正。", alias: ["放款状态", "放款成功"], sync: true}
+      - {name: disbursement_amount, column_type: DECIMAL, role: measure, description: "单笔放款记录的放款金额。", alias: ["放款金额", "发放贷款金额"], sync: false}
+      - {name: currency_code, column_type: VARCHAR, role: dimension, description: "放款币种代码，用于筛选或分组。", alias: ["币种", "放款币种"], sync: true}
+
+  - name: repayment_record
+    role: fact
+    description: "还款记录表，包含成功还款、失败和冲正记录。"
+    columns:
+      - {name: id, column_type: BIGINT, role: primary_key, description: "还款记录主键。", alias: ["还款流水ID"], sync: false}
+      - {name: repaid_at, column_type: DATETIME, role: dimension, description: "实际还款成功时间。", alias: ["还款成功时间", "还款时间"], sync: false}
+      - {name: repayment_status, column_type: VARCHAR, role: dimension, description: "还款状态。success 表示成功，reversed 表示已冲正。", alias: ["还款状态", "还款成功"], sync: true}
+      - {name: repayment_type, column_type: VARCHAR, role: dimension, description: "还款类型。reversal 表示还款冲正。", alias: ["还款类型", "冲正类型"], sync: true}
+      - {name: repayment_amount, column_type: DECIMAL, role: measure, description: "单笔已归还的本金、利息、费用和罚息合计。", alias: ["还款金额", "实际还款额"], sync: false}
+      - {name: currency_code, column_type: VARCHAR, role: dimension, description: "还款币种代码，用于筛选或分组。", alias: ["币种", "还款币种"], sync: true}
+
+  - name: overdue_record
+    role: fact
+    description: "逾期记录表，记录账单的当前逾期状态和未结清金额。"
+    columns:
+      - {name: id, column_type: BIGINT, role: primary_key, description: "逾期记录主键。", alias: ["逾期记录ID"], sync: false}
+      - {name: overdue_status, column_type: VARCHAR, role: dimension, description: "逾期状态。active 表示逾期中，partially_settled 表示部分结清。", alias: ["逾期状态", "逾期中", "部分结清"], sync: true}
+      - {name: outstanding_amount, column_type: DECIMAL, role: measure, description: "扣除已还、减免、核销和重组迁移金额后的当前未结清金额。", alias: ["逾期余额", "逾期未结清金额"], sync: false}
+      - {name: currency_code, column_type: VARCHAR, role: dimension, description: "逾期账单币种代码，用于筛选或分组。", alias: ["币种", "逾期币种"], sync: true}
+      - name: contract_id
+        column_type: BIGINT
+        role: foreign_key
+        description: "逾期账单所属的贷款合同 ID，用于按合同去重计数。"
+        alias: ["贷款合同ID", "逾期合同ID"]
+        sync: false
+
+
+  - name: risk_event
+    role: fact
+    description: "风险事件表，每行代表一个业务触发的风险事件。"
+    columns:
+      - {name: id, column_type: BIGINT, role: primary_key, description: "风险事件主键。", alias: ["风险事件ID"], sync: false}
+      - {name: created_at, column_type: DATETIME, role: dimension, description: "风险事件记录的创建时间，用于按时间统计事件数。", alias: ["风险事件发生时间", "风控事件创建时间"], sync: false}
+
+  - name: collection_performance_daily
+    role: fact
+    description: "催收绩效日表，按统计日期、催收员、催收阶段和币种记录绩效。"
+    columns:
+      - {name: id, column_type: BIGINT, role: primary_key, description: "催收绩效日记录主键。", alias: ["催收绩效记录ID"], sync: false}
+      - {name: stat_date, column_type: DATE, role: dimension, description: "催收绩效的业务统计日期。", alias: ["催收统计日期", "催收日期"], sync: false}
+      - {name: assigned_amount, column_type: DECIMAL, role: measure, description: "分案金额，是回收率的分母。", alias: ["催收分案金额", "分案金额"], sync: false}
+      - {name: recovered_amount, column_type: DECIMAL, role: measure, description: "实际回收金额，是回收率的分子。", alias: ["催收回收金额", "回款金额"], sync: false}
+      - {name: currency_code, column_type: VARCHAR, role: dimension, description: "催收金额币种代码，用于筛选或分组。", alias: ["币种", "催收币种"], sync: true}
+
+
+
+metrics:
+  - name: "客户总数"
+    description: "统计 customer 表总行数，使用 COUNT(*)，每行计一位客户。"
+    relevant_columns: ["customer.id"]
+    alias: ["客户数", "客户数量", "一共有多少个客户"]
+
+  - name: "交易笔数"
+    description: "统计 account_transaction 的流水条数，使用 COUNT(*)，每行计一笔。按日期或月份查询时，以 transaction_at 筛选，从起始时间开始，到下一周期起始时间之前。未指定交易状态时，统计所有状态。"
+    relevant_columns: ["account_transaction.id", "account_transaction.transaction_at"]
+    alias: ["交易数量", "交易量", "流水笔数", "多少笔交易"]
+
+  - name: "失败交易笔数"
+    description: "按 transaction_at 筛选时间范围，只统计 transaction_status = 'failed' 的交易流水，使用 COUNT(*)，每行计一笔。"
+    relevant_columns: ["account_transaction.transaction_at", "account_transaction.transaction_status"]
+    alias: ["失败交易数量", "交易失败笔数", "有多少笔交易失败"]
+
+  - name: "成功交易金额"
+    description: "按 transaction_at 筛选指定的时间范围，只统计 transaction_status = 'success' 的交易。按 currency_code 分组，并对每个币种分别计算 SUM(transaction_amount)。"
+    relevant_columns:
+      - account_transaction.transaction_at
+      - account_transaction.transaction_status
+      - account_transaction.transaction_amount
+      - account_transaction.currency_code
+    alias: ["成功交易总金额", "成功交易金额合计", "成功流水金额"]
+
+  - name: "新增客户数"
+    description: "按 customer.opened_at 筛选指定时间范围，用 COUNT(*) 统计在范围内办理开户注册的客户数。每位客户计一次，默认不按客户当前状态筛选。"
+    relevant_columns: ["customer.id", "customer.opened_at"]
+    alias: ["新增客户数量", "新注册客户数", "新开户客户数"]
+
+  - name: "活跃客户数"
+    description: "按 transaction_at 筛选指定时间范围，只统计 transaction_status = 'success' 的记录，用 COUNT(DISTINCT customer_id) 计算有过成功交易的客户数。"
+    relevant_columns: ["account_transaction.customer_id", "account_transaction.transaction_at", "account_transaction.transaction_status"]
+    alias: ["交易活跃客户数", "有成功交易的客户数", "活跃客户数量"]
+
+  - name: "正常账户数"
+    description: "用 COUNT(*) 统计 bank_account 中 account_status = 'normal' 的银行账户。每个账户计一次。"
+    relevant_columns: ["bank_account.id", "bank_account.account_status"]
+    alias: ["当前正常账户数", "正常账户数量", "在用账户数"]
+
+  - name: "理财持仓规模"
+    description: "统计当前 position_status = 'active' 的理财持仓，按 currency_code 分组，分别计算 SUM(market_value_amount)。使用最近估值的持仓市值。"
+    relevant_columns: ["wealth_position.position_status", "wealth_position.market_value_amount", "wealth_position.currency_code"]
+    alias: ["理财持仓市值", "理财规模", "AUM"]
+
+  - name: "贷款申请数"
+    description: "按 submitted_at 筛选指定时间范围，用 COUNT(*) 统计实际提交的贷款申请。一笔申请计一次，未提交的申请不计入，默认包含各审批状态。"
+    relevant_columns: ["loan_application.id", "loan_application.submitted_at"]
+    alias: ["贷款申请笔数", "贷款申请数量", "申贷笔数"]
+
+  - name: "放款金额"
+    description: "按 disbursed_at 筛选指定时间范围，只统计 disbursement_status = 'success' 的放款记录，按 currency_code 分组分别计算 SUM(disbursement_amount)。"
+    relevant_columns: ["loan_disbursement.disbursed_at", "loan_disbursement.disbursement_status", "loan_disbursement.disbursement_amount", "loan_disbursement.currency_code"]
+    alias: ["放款额", "实际放款金额", "成功放款金额"]
+
+  - name: "还款金额"
+    description: "按 repaid_at 筛选指定时间范围，只统计 repayment_status = 'success' 且 repayment_type <> 'reversal' 的还款记录，按 currency_code 分组分别计算 SUM(repayment_amount)。"
+    relevant_columns: ["repayment_record.repaid_at", "repayment_record.repayment_status", "repayment_record.repayment_type", "repayment_record.repayment_amount", "repayment_record.currency_code"]
+    alias: ["实收还款金额", "还款总额", "实际还款额"]
+
+  - name: "逾期余额"
+    description: "统计当前 overdue_status IN ('active', 'partially_settled') 的逾期记录，按 currency_code 分组分别计算 SUM(outstanding_amount)。使用账单当前未结清金额。"
+    relevant_columns: ["overdue_record.overdue_status", "overdue_record.outstanding_amount", "overdue_record.currency_code"]
+    alias: ["当前逾期余额", "逾期未结清余额", "未结清逾期金额"]
+
+  - name: "风险事件数"
+    description: "按 risk_event.created_at 筛选指定时间范围，用 COUNT(*) 统计风险事件。每条事件计一次，默认包含所有事件状态和命中情况。"
+    relevant_columns: ["risk_event.id", "risk_event.created_at"]
+    alias: ["风控事件数", "风险事件数量", "风控事件笔数"]
+
+  - name: "催收回收率"
+    description: "按 stat_date 筛选指定时间范围，按 currency_code 分组。先分别汇总同币种的回收金额和分案金额，再计算 ROUND(100.0 * SUM(recovered_amount) / NULLIF(SUM(assigned_amount), 0), 2)，单位为%。分案金额合计为零时返回 NULL。"
+    relevant_columns: ["collection_performance_daily.stat_date", "collection_performance_daily.recovered_amount", "collection_performance_daily.assigned_amount", "collection_performance_daily.currency_code"]
+    alias: ["催收回款率", "催收回收比例", "催收资金回收率"]
+
+
+  - name: "逾期合同数"
+    description: "统计当前还有未结清逾期账单的贷款合同数。仅查询 overdue_record，筛选 overdue_status IN ('active', 'partially_settled') 且 outstanding_amount > 0，使用 COUNT(DISTINCT contract_id)，同一合同只计一次。"
+    relevant_columns:
+      - overdue_record.contract_id
+      - overdue_record.overdue_status
+      - overdue_record.outstanding_amount
+    alias: ["当前逾期合同数", "逾期合同数量", "逾期合同有多少份"]
+#  - name: "入账金额"
+#    description: "对账户资金交易按 direction = '入账' 筛选后汇总 amount；金额单位为人民币。"
+#    relevant_columns: ["fact_transaction.direction","fact_transaction.amount"]
+#    alias: ["入账额","资金流入"]
+#
+#  - name: "新增开户客户数"
+#    description: "按 dim_customer.opened_on 筛选后统计不同 customer_id 数量。"
+#    relevant_columns: ["dim_customer.opened_on","dim_customer.customer_id"]
+#    alias: ["新开户客户数","新增客户数"]
+#
+#  - name: "放款本金总额"
+#    description: "按实际放款日期筛选后汇总 fact_loan.principal；金额单位为人民币。"
+#    relevant_columns: ["fact_loan.disbursed_on","fact_loan.principal"]
+#    alias: ["放款总额","放款额"]
+#
+#  - name: "实收还款总额"
+#    description: "按实收日期筛选后汇总 fact_repayment.paid_amount；金额单位为人民币。"
+#    relevant_columns: ["fact_repayment.paid_on","fact_repayment.paid_amount"]
+#    alias: ["还款总额","已还金额"]
+#
+#  - name: "指定观察日逾期余额"
+#    description: "在单个 snapshot_on 上汇总 overdue_amount；不要跨观察日累加快照。"
+#    relevant_columns: ["fact_overdue.snapshot_on","fact_overdue.overdue_amount"]
+#    alias: ["逾期未结清金额","逾期余额"]
+
